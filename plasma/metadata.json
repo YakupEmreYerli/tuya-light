@@ -20,5 +20,6 @@
         "Website": "https://github.com/YakupEmreYerli/tuya-light"
     },
     "X-Plasma-API-Minimum-Version": "6.0",
-    "KPackageStructure-Version": 1
+    "KPackageStructure-Version": 1,
+    "X-Plasma-NotificationAreaCategory": "Hardware"
 }
