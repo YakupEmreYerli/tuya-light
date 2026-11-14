@@ -13,6 +13,7 @@
 - Favourite colours are kept by the backend (`favourites`, `favourites-set`); the widget hands its customised colours over once and keeps editing them in its settings. The phone page shows them as a row of swatches.
 - `rename DEVICE NAME` gives a device a display name everywhere.
 - The phone page fills the whole screen as a Home Screen app, under the status bar, and never scrolls or zooms; the colour wheel takes the height that is left, so it fits any phone.
+- The widget can sit inside the Plasma system tray (Hardware category) as well as on a panel of its own.
 
 ## 0.1.0 — 2026-09-28
 
