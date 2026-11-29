@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: tuya-light\n"
 "Report-Msgid-Bugs-To: https://github.com/YakupEmreYerli/tuya-light/issues\n"
-"POT-Creation-Date: 2026-10-10 17:47+0300\n"
+"POT-Creation-Date: 2026-11-29 18:33+0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -35,15 +35,15 @@ msgstr ""
 msgid "Device"
 msgstr ""
 
-#: plasma/contents/ui/Backend.qml:221 plasma/contents/ui/configGeneral.qml:70
+#: plasma/contents/ui/Backend.qml:235 plasma/contents/ui/configGeneral.qml:70
 msgid "The tuya-light command was not found."
 msgstr ""
 
-#: plasma/contents/ui/Backend.qml:231
+#: plasma/contents/ui/Backend.qml:245
 msgid "The light did not answer."
 msgstr ""
 
-#: plasma/contents/ui/Backend.qml:233
+#: plasma/contents/ui/Backend.qml:247
 msgid "Unexpected answer from tuya-light."
 msgstr ""
 

@@ -77,7 +77,7 @@ Item {
             return
         }
         _daemonLooked = Date.now()
-        const src = "cat \"${XDG_RUNTIME_DIR:-/tmp/tuya-light-$(id -u)}/tuya-light/daemon.json\" #"
+        const src = "test -n \"$XDG_RUNTIME_DIR\" && cat \"$XDG_RUNTIME_DIR/tuya-light/daemon.json\" #"
                   + Date.now() + Math.random().toString(36).slice(2, 6)
         _jobs[src] = { kind: "daemon" }
         exec.connectSource(src)
@@ -119,7 +119,7 @@ Item {
         if (job.kind === "state") {
             busy = true
         }
-        if (_daemon) {
+        if (_daemon && _daemonUsable) {
             _viaDaemon(args, job)
             return
         }
@@ -137,13 +137,26 @@ Item {
         exec.connectSource(src)
     }
 
+    // Commands that may safely run a second time when it is unclear whether
+    // the daemon already ran them; a toggle is not one of them.
+    function _repeatable(args) {
+        return !/(^| )toggle$/.test(args)
+    }
+
     function _viaDaemon(args, job) {
         const daemon = _daemon
         const xhr = new XMLHttpRequest()
+        // No answer in time (the daemon hung): give up on it, as if it had failed.
+        const deadline = Qt.createQmlObject("import QtQuick; Timer { interval: 10000; running: true }",
+                                            backend, "daemonDeadline")
+        let done = false
+        deadline.triggered.connect(() => xhr.abort())
         xhr.onreadystatechange = function() {
-            if (xhr.readyState !== XMLHttpRequest.DONE) {
+            if (xhr.readyState !== XMLHttpRequest.DONE || done) {
                 return
             }
+            done = true
+            deadline.destroy()
             let answer = null
             try {
                 answer = xhr.status === 200 ? JSON.parse(xhr.responseText) : null
@@ -151,13 +164,14 @@ Item {
                 answer = null
             }
             if (!answer) {
-                // Stopped or restarted (new address): run this one as a
-                // command and look for the daemon again.
+                // Stopped, restarted (new address) or hung: run this one as a
+                // command and look for the daemon again. The daemon may have
+                // run it already, so a toggle only reads the state instead.
                 if (backend._daemon === daemon) {
                     backend._daemon = null
                     backend._daemonLooked = 0
                 }
-                backend._exec(args, job)
+                backend._exec(backend._repeatable(args) ? args : backend._base() + " state", job)
                 return
             }
             backend._finish(job, { "exit code": answer.code, "stdout": answer.stdout,
@@ -187,7 +201,7 @@ Item {
         }
 
         if (job.kind === "daemon") {
-            const info = code === 0 ? _parse(out) : null
+            const info = code === 0 && _daemonUsable ? _parse(out) : null
             _daemon = info && info.url && info.token ? { url: info.url, token: info.token } : null
             return
         }

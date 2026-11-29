@@ -3,7 +3,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: tuya-light\n"
 "Report-Msgid-Bugs-To: https://github.com/YakupEmreYerli/tuya-light/issues\n"
-"POT-Creation-Date: 2026-10-10 17:47+0300\n"
+"POT-Creation-Date: 2026-11-29 18:33+0300\n"
 "PO-Revision-Date: 2026-09-28 20:00+0300\n"
 "Last-Translator: Yakup Emre Yerli <yakupemreyerli0@gmail.com>\n"
 "Language-Team: Turkish\n"
@@ -30,15 +30,15 @@ msgstr "Sahneler"
 msgid "Device"
 msgstr "Cihaz"
 
-#: plasma/contents/ui/Backend.qml:221 plasma/contents/ui/configGeneral.qml:70
+#: plasma/contents/ui/Backend.qml:235 plasma/contents/ui/configGeneral.qml:70
 msgid "The tuya-light command was not found."
 msgstr "tuya-light komutu bulunamadı."
 
-#: plasma/contents/ui/Backend.qml:231
+#: plasma/contents/ui/Backend.qml:245
 msgid "The light did not answer."
 msgstr "Işık cevap vermedi."
 
-#: plasma/contents/ui/Backend.qml:233
+#: plasma/contents/ui/Backend.qml:247
 msgid "Unexpected answer from tuya-light."
 msgstr "tuya-light beklenmedik bir cevap verdi."
 

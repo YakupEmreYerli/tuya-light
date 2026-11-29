@@ -14,6 +14,7 @@ It listens on 127.0.0.1 only, on a port the system picks, and writes that
 address with a random token to ``$XDG_RUNTIME_DIR/tuya-light/daemon.json``
 (readable by you only). A request without the token is refused, so neither
 another user on the machine nor a web page can drive the light through it.
+Without a private ``$XDG_RUNTIME_DIR`` it does not start.
 """
 
 from __future__ import annotations
@@ -28,7 +29,9 @@ import secrets
 import shlex
 import shutil
 import signal
+import stat
 import sys
+import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -44,9 +47,25 @@ MAX_BODY = 64 * 1024
 REFUSED = {"setup", "mcp", "serve", "daemon", "link", "unlink"}
 
 
+class UnsafeRuntimeDir(Exception):
+    pass
+
+
 def info_path() -> Path:
-    base = os.environ.get("XDG_RUNTIME_DIR") or f"/tmp/tuya-light-{os.getuid()}"
+    base = os.environ.get("XDG_RUNTIME_DIR")
+    if not base:
+        raise UnsafeRuntimeDir("XDG_RUNTIME_DIR is not set")
     return Path(base) / "tuya-light" / "daemon.json"
+
+
+def _private_dir(path: Path) -> None:
+    """Create the directory owner-only, or make sure an existing one is ours
+    and closed to others (the token must never be readable by anyone else)."""
+    path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    info = path.lstat()
+    if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid()
+            or info.st_mode & 0o077):
+        raise UnsafeRuntimeDir(f"{path} is not a private directory of this user")
 
 
 class _Kept:
@@ -86,6 +105,7 @@ class Pool:
         if kept is None:
             kept = (self._fingerprint(device), self._open(device, timeout=timeout, transport="local"))
             self._lights[device.id] = kept
+        kept[1].device = device  # a rename shows at once
         return _Kept(kept[1])
 
     def drop(self, device_id: str | None = None) -> None:
@@ -214,19 +234,29 @@ class Server(ThreadingHTTPServer):
 
 def write_info(server: Server, path: Path | None = None) -> Path:
     path = path or info_path()
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as f:
-        json.dump({"url": server.url, "token": server.token, "pid": os.getpid()}, f)
-    os.replace(tmp, path)
+    _private_dir(path.parent)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".daemon-", suffix=".json")  # 0600, new
+    try:
+        with os.fdopen(fd, "w") as f:
+            json.dump({"url": server.url, "token": server.token, "pid": os.getpid()}, f)
+        os.replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
     return path
 
 
 def serve(port: int = 0) -> int:
     runner = Runner()
     server = Server(runner, port)
-    path = write_info(server)
+    try:
+        path = write_info(server)
+    except UnsafeRuntimeDir as err:
+        server.server_close()
+        print(f"tuya-light: {err}; not starting the daemon (the widget still works without it)",
+              file=sys.stderr)
+        return 1
     stop = threading.Event()
 
     def beat() -> None:

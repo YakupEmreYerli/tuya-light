@@ -161,3 +161,30 @@ def test_http_takes_quoted_arguments(server):
     status, answer = post(srv, {"args": "--json scene 'no such scene'"}, token=srv.token)
     assert status == 200 and "no such scene" in answer["stdout"] + answer["stderr"]
     assert post(srv, {"nope": 1}, token=srv.token)[0] == 400
+
+
+def test_rename_shows_at_once(env):
+    cfg, _ = env
+    runner = daemon.Runner()
+    assert state(runner.run(["--json", "state"]))["name"] == "Desk"
+    cfg.write_text(json.dumps([{"id": "abc123", "name": "Lamp", "key": "k1", "ip": "10.0.0.5"}]))
+    assert state(runner.run(["--json", "state"]))["name"] == "Lamp"
+
+
+def test_no_runtime_dir_means_no_daemon(env, monkeypatch, capsys):
+    monkeypatch.delenv("XDG_RUNTIME_DIR")
+    assert daemon.serve() == 1
+    assert "not starting" in capsys.readouterr().err
+
+
+def test_token_is_not_written_into_an_open_directory(env, tmp_path):
+    open_dir = tmp_path / "run" / "tuya-light"
+    open_dir.mkdir(parents=True)
+    open_dir.chmod(0o777)
+    srv = daemon.Server(daemon.Runner())
+    try:
+        with pytest.raises(daemon.UnsafeRuntimeDir):
+            daemon.write_info(srv)
+        assert not list(open_dir.iterdir())
+    finally:
+        srv.server_close()
