@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 — 2026-11-29
 
 - `install.sh` updates an installed widget in place instead of `kpackagetool6 --upgrade`, which removes the package for a moment; Plasma's system tray took that as an uninstall and dropped the widget, with its settings, when it sat in the tray.
 - Instant widget: `tuya-light daemon` keeps each local bulb's connection open (with a heartbeat) and runs the widget's commands in-process, so a click no longer pays for starting Python and a new encrypted session: a state read drops from roughly 0.7-2 s to tens of milliseconds. The widget talks to it over 127.0.0.1 with a random token from `$XDG_RUNTIME_DIR/tuya-light/daemon.json` and falls back to running the CLI when it is not there. `./install.sh` sets it up as a systemd user service (`--no-daemon` skips it); `daemon --install-service` / `--remove-service` by hand.
