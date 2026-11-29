@@ -66,15 +66,20 @@ def test_answers_like_the_command_line(env, capsys):
     assert via_daemon["stdout"] == capsys.readouterr().out
 
 
-def test_a_silent_light_gets_a_fresh_connection(env):
+def test_a_light_that_is_really_gone_is_reported_after_one_retry(env, monkeypatch):
     _, made = env
     runner = daemon.Runner()
     state(runner.run(["--json", "state"]))
     made[0].fail = "Network Error: Device Unreachable"
+
+    def gone(*a, **kw):
+        made.append(CountingBulb())
+        made[-1].fail = "Network Error: Device Unreachable"
+        return made[-1]
+
+    monkeypatch.setattr("tuya_light.light.tinytuya.BulbDevice", gone)
     answer = runner.run(["--json", "state"])
-    assert answer["code"] == 2 and made[0].closed == 1
-    state(runner.run(["--json", "state"]))
-    assert len(made) == 2
+    assert answer["code"] == 2 and len(made) == 2 and made[0].closed == 1
 
 
 def test_new_local_key_reopens(env):
@@ -188,3 +193,35 @@ def test_token_is_not_written_into_an_open_directory(env, tmp_path):
         assert not list(open_dir.iterdir())
     finally:
         srv.server_close()
+
+
+def test_a_connection_the_bulb_closed_is_retried_silently(env):
+    _, made = env
+    runner = daemon.Runner()
+    state(runner.run(["--json", "state"]))
+    made[0].status = lambda: None  # the bulb dropped the idle connection
+    assert state(runner.run(["--json", "state"]))["online"] is True
+    assert len(made) == 2 and made[0].closed == 1
+
+
+def test_a_fresh_connection_that_fails_is_not_retried(env):
+    _, made = env
+    runner = daemon.Runner()
+    first = runner.run(["--json", "state"])
+    assert first["code"] == 0
+    runner.pool.drop()
+    made.clear()
+    import tuya_light.light as light_module
+    original = light_module.tinytuya.BulbDevice
+
+    def dead(*a, **kw):
+        bulb = original(*a, **kw)
+        bulb.fail = "Network Error: Device Unreachable"
+        return bulb
+
+    light_module.tinytuya.BulbDevice = dead
+    try:
+        answer = runner.run(["--json", "state"])
+    finally:
+        light_module.tinytuya.BulbDevice = original
+    assert answer["code"] == 2 and len(made) == 1

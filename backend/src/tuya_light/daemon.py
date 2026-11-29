@@ -89,6 +89,7 @@ class Pool:
     def __init__(self, opener=backend.open_light) -> None:
         self._open = opener
         self._lights: dict[str, tuple[tuple, BaseLight]] = {}
+        self.reused = False  # whether the last command got an already open connection
 
     @staticmethod
     def _fingerprint(device: Device) -> tuple:
@@ -105,6 +106,8 @@ class Pool:
         if kept is None:
             kept = (self._fingerprint(device), self._open(device, timeout=timeout, transport="local"))
             self._lights[device.id] = kept
+        else:
+            self.reused = True
         kept[1].device = device  # a rename shows at once
         return _Kept(kept[1])
 
@@ -136,35 +139,46 @@ class Runner:
         self.lock = threading.Lock()
 
     def run(self, args: list[str]) -> dict:
+        with self.lock:
+            self.pool.reused = False
+            answer = self._run(args)
+            if answer["code"] == 2 and self.pool.reused:
+                # A bulb may close an idle connection without a word, which only
+                # shows when the next command gets no answer. Say nothing and run
+                # it once more on a fresh connection; a failed command changed
+                # nothing (a toggle reads the state first), so that is safe.
+                answer = self._run(args)
+            return answer
+
+    def _run(self, args: list[str]) -> dict:
         from . import cli
 
         out, err = io.StringIO(), io.StringIO()
-        with self.lock:
-            saved, backend.open_light = backend.open_light, self.pool.open_light
-            try:
-                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-                    try:
-                        if cli.build_parser().parse_args(args).cmd in REFUSED:
-                            print("tuya-light: run this one as a command, not through the daemon",
-                                  file=sys.stderr)
-                            code = 1
-                        else:
-                            code = cli.main(args)
-                    except SystemExit as exit_:
-                        code = exit_.code
-                        if not isinstance(code, int):
-                            if code is not None:
-                                print(code, file=sys.stderr)
-                            code = 0 if code is None else 1
-                    except Exception as error:  # a surprise must not take the daemon down
-                        print(f"tuya-light: {type(error).__name__}: {error}", file=sys.stderr)
+        saved, backend.open_light = backend.open_light, self.pool.open_light
+        try:
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                try:
+                    if cli.build_parser().parse_args(args).cmd in REFUSED:
+                        print("tuya-light: run this one as a command, not through the daemon",
+                              file=sys.stderr)
                         code = 1
-            finally:
-                backend.open_light = saved
-                backend.override = None
-            if code == 2:
-                # The light did not answer: start the next command on a fresh connection.
-                self.pool.drop()
+                    else:
+                        code = cli.main(args)
+                except SystemExit as exit_:
+                    code = exit_.code
+                    if not isinstance(code, int):
+                        if code is not None:
+                            print(code, file=sys.stderr)
+                        code = 0 if code is None else 1
+                except Exception as error:  # a surprise must not take the daemon down
+                    print(f"tuya-light: {type(error).__name__}: {error}", file=sys.stderr)
+                    code = 1
+        finally:
+            backend.open_light = saved
+            backend.override = None
+        if code == 2:
+            # The light did not answer: start the next command on a fresh connection.
+            self.pool.drop()
         return {"code": code, "stdout": out.getvalue(), "stderr": err.getvalue()}
 
     def heartbeat(self) -> None:

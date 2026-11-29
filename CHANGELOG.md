@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The widget helper notices when a bulb has quietly closed an idle connection: the command that finds out is run once more on a fresh connection instead of reporting the light offline.
+
 ## 0.2.0 — 2026-11-29
 
 - `install.sh` updates an installed widget in place instead of `kpackagetool6 --upgrade`, which removes the package for a moment; Plasma's system tray took that as an uninstall and dropped the widget, with its settings, when it sat in the tray.
