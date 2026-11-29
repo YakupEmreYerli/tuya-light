@@ -36,11 +36,11 @@ git clone https://github.com/YakupEmreYerli/tuya-light.git && cd tuya-light
 ./install.sh
 ```
 
-This installs the `tuya-light` command (with the MCP server) through pipx and the widget through `kpackagetool6`, for the current user only. `./install.sh --no-widget` skips the widget, `--no-mcp` leaves out the MCP dependency, `--web` adds the [phone page](#on-your-phone) and starts it at login.
+This installs the `tuya-light` command (with the MCP server) through pipx and the widget through `kpackagetool6`, for the current user only, and starts the [widget helper](#instant-widget). `./install.sh --no-widget` skips the widget, `--no-daemon` the helper, `--no-mcp` leaves out the MCP dependency, `--web` adds the [phone page](#on-your-phone) and starts it at login.
 
 Then add the widget: right-click the panel → **Add or Manage Widgets** → **Tuya Light**.
 
-To uninstall: `tuya-light serve --remove-service` (if you added the phone page), `pipx uninstall tuya-light` and `kpackagetool6 -t Plasma/Applet -r com.github.yakupemreyerli.tuyalight`.
+To uninstall: `tuya-light daemon --remove-service`, `tuya-light serve --remove-service` (if you added the phone page), `pipx uninstall tuya-light` and `kpackagetool6 -t Plasma/Applet -r com.github.yakupemreyerli.tuyalight`.
 
 Without the widget, straight from git: `pipx install 'tuya-light[web] @ git+https://github.com/YakupEmreYerli/tuya-light#subdirectory=backend'`. The `web` extra only adds QR codes for pairing; the phone page itself needs nothing beyond the standard library, so a widget-only install never pulls in web dependencies.
 
@@ -241,7 +241,9 @@ Defaults: left click opens the controls, middle click switches the light, scroll
 
 ```mermaid
 flowchart LR
-    W[Plasma widget] -- runs --> C[tuya-light CLI]
+    W[Plasma widget] -- HTTP on 127.0.0.1, token --> D[tuya-light daemon]
+    W -. without the daemon: runs .-> C[tuya-light CLI]
+    D --> L
     A[AI assistant] -- MCP stdio --> M[tuya-light mcp]
     P[Phone] -- HTTP, key cookie --> S2[tuya-light serve]
     C --> L[core: tuya_light]
@@ -253,7 +255,11 @@ flowchart LR
     S[tuya-light setup] -. once .-> T
 ```
 
-The widget has no Python in it: it runs the CLI and reads its one-line JSON answer. While a command is running, newer ones replace each other, so dragging a slider sends the first and the last value instead of a flood. The phone page's server keeps the same rule per bulb, and for cloud bulbs waits until the drag stops.
+The widget has no Python in it: it hands the command to the daemon, or runs the CLI, and reads the same one-line JSON answer. While a command is running, newer ones replace each other, so dragging a slider sends the first and the last value instead of a flood. The phone page's server keeps the same rule per bulb, and for cloud bulbs waits until the drag stops.
+
+### Instant widget
+
+Starting the CLI for every click costs Python's start-up plus a fresh encrypted session with the bulb, together the better part of a second. `tuya-light daemon` (a systemd user service that `./install.sh` sets up) stays running instead: it keeps each local bulb's connection open, with a heartbeat so the bulb does not drop it, and runs the widget's commands in-process, so a click is one round trip to the bulb, usually well under a tenth of a second. It listens on 127.0.0.1 only and accepts a request only with the random token it writes to `$XDG_RUNTIME_DIR/tuya-light/daemon.json` (readable by you alone). When it is not running, the widget runs the CLI as before. Set it up by hand with `tuya-light daemon --install-service`, take it away with `--remove-service`.
 
 ```text
 backend/     Python package: core (local and cloud), CLI, MCP server, phone page, tests

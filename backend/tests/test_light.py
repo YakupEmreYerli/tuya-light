@@ -245,3 +245,17 @@ def test_cli_refuses_nan(fake, cfg, capsys):
         cli.main(["white", "nan"])
     with pytest.raises(SystemExit):
         cli.main(["colour", "nan", "50", "50"])
+
+
+def test_an_empty_frame_before_the_status_is_skipped(fake):
+    answers = [None]
+    real = fake.status
+    fake.status = lambda: answers.pop() if answers else real()
+    s = Light(dev()).state()
+    assert s.online and s.brightness == 50
+
+
+def test_only_empty_frames_mean_no_answer(fake):
+    fake.status = lambda: None
+    s = Light(dev()).state()
+    assert not s.online and s.error == "no answer"

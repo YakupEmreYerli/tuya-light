@@ -162,9 +162,13 @@ class Light(BaseLight):
         # Right after a write, bulbs push a partial update (only the data points
         # that changed) and it can arrive in place of the status reply. Merge
         # replies until the switch point is there.
+        # On a connection kept open, an empty frame (a late heartbeat reply) can
+        # also come first; it is not an answer, so read again.
         merged: dict = {}
         for _ in range(3):
             data = self.bulb.status()
+            if data is None:
+                continue
             if not isinstance(data, dict) or "Error" in data:
                 if merged:
                     break
@@ -173,6 +177,8 @@ class Light(BaseLight):
             merged.update(data.get("dps") or {})
             if "20" in merged or "1" in merged:
                 break
+        if not merged:
+            raise LightError("no answer")
         return {"dps": merged}
 
     def state(self) -> State:

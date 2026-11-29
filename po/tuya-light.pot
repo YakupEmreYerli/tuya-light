@@ -35,15 +35,15 @@ msgstr ""
 msgid "Device"
 msgstr ""
 
-#: plasma/contents/ui/Backend.qml:152 plasma/contents/ui/configGeneral.qml:70
+#: plasma/contents/ui/Backend.qml:221 plasma/contents/ui/configGeneral.qml:70
 msgid "The tuya-light command was not found."
 msgstr ""
 
-#: plasma/contents/ui/Backend.qml:162
+#: plasma/contents/ui/Backend.qml:231
 msgid "The light did not answer."
 msgstr ""
 
-#: plasma/contents/ui/Backend.qml:164
+#: plasma/contents/ui/Backend.qml:233
 msgid "Unexpected answer from tuya-light."
 msgstr ""
 

@@ -25,7 +25,8 @@ docker build . && docker compose --profile home --profile cloud config --quiet
 
 - `backend/src/tuya_light/` — `light.py` (`BaseLight` + local `Light`, human units in, Tuya units inside),
   `cloud.py` (`CloudLight`, credentials, call-sparing session), `backend.py` (`open_light`, transport precedence),
-  `worker.py` (one command at a time per bulb, latest wins, debounce), `web.py` (phone page server, auth, systemd
+  `worker.py` (one command at a time per bulb, latest wins, debounce), `daemon.py` (the widget helper: pooled
+  connections, in-process CLI over 127.0.0.1 with a token), `web.py` (phone page server, auth, systemd
   unit), `static/` (the page, no build step), `shared.py` (scenes/favourites/names shared between linked
   installs), `scenes.py`, `config.py`, `cli.py`, `mcp_server.py`, `setup.py`.
 - `Dockerfile`, `compose.yaml` — the server in a container (profiles `home` local, `cloud` cloud).

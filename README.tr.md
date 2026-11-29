@@ -36,11 +36,11 @@ git clone https://github.com/YakupEmreYerli/tuya-light.git && cd tuya-light
 ./install.sh
 ```
 
-`tuya-light` komutunu (MCP sunucusuyla birlikte) pipx ile, bileşeni `kpackagetool6` ile yalnızca sizin kullanıcınıza kurar; yönetici yetkisi istemez. `./install.sh --no-widget` bileşeni atlar, `--no-mcp` MCP bağımlılığını kurmaz, `--web` [telefon sayfasını](#telefonda) ekler ve oturum açılınca başlatır.
+`tuya-light` komutunu (MCP sunucusuyla birlikte) pipx ile, bileşeni `kpackagetool6` ile yalnızca sizin kullanıcınıza kurar ve [bileşen yardımcısını](#anında-tepki) başlatır; yönetici yetkisi istemez. `./install.sh --no-widget` bileşeni, `--no-daemon` yardımcıyı atlar, `--no-mcp` MCP bağımlılığını kurmaz, `--web` [telefon sayfasını](#telefonda) ekler ve oturum açılınca başlatır.
 
 Sonra bileşeni ekleyin: panele sağ tık → **Bileşen Ekle ya da Yönet** → **Tuya Işık**.
 
-Kaldırmak için: `tuya-light serve --remove-service` (telefon sayfasını eklediyseniz), `pipx uninstall tuya-light` ve `kpackagetool6 -t Plasma/Applet -r com.github.yakupemreyerli.tuyalight`.
+Kaldırmak için: `tuya-light daemon --remove-service`, `tuya-light serve --remove-service` (telefon sayfasını eklediyseniz), `pipx uninstall tuya-light` ve `kpackagetool6 -t Plasma/Applet -r com.github.yakupemreyerli.tuyalight`.
 
 Bileşen olmadan, doğrudan git'ten: `pipx install 'tuya-light[web] @ git+https://github.com/YakupEmreYerli/tuya-light#subdirectory=backend'`. `web` eki yalnızca eşleştirme için QR kodu ekler; telefon sayfasının kendisi Python'un standart kütüphanesinden fazlasını istemez. Yani yalnızca bileşeni kuran biri hiçbir web bağımlılığı almaz.
 
@@ -241,7 +241,9 @@ Varsayılanlar: sol tık kontrolleri açar, orta tık ışığı açıp kapatır
 
 ```mermaid
 flowchart LR
-    W[Plasma bileşeni] -- çalıştırır --> C[tuya-light CLI]
+    W[Plasma bileşeni] -- 127.0.0.1 üzerinden HTTP, belirteç --> D[tuya-light daemon]
+    W -. yardımcı yoksa: çalıştırır .-> C[tuya-light CLI]
+    D --> L
     A[Yapay zekâ asistanı] -- MCP stdio --> M[tuya-light mcp]
     P[Telefon] -- HTTP, anahtar çerezi --> S2[tuya-light serve]
     C --> L[çekirdek: tuya_light]
@@ -253,7 +255,11 @@ flowchart LR
     S[tuya-light setup] -. bir kez .-> T
 ```
 
-Bileşenin içinde Python yok: komut satırı aracını çalıştırıp tek satırlık JSON cevabını okur. Bir komut sürerken gelen yeniler birbirinin yerine geçer; çubuğu sürüklerken ampule yüzlerce komut değil, ilk ve son değer gider. Telefon sayfasının sunucusu her ampul için aynı kurala uyar, bulut ampullerinde de sürükleme bitene kadar bekler.
+Bileşenin içinde Python yok: komutu yardımcıya verir ya da komut satırı aracını çalıştırır, ikisinde de aynı tek satırlık JSON cevabını okur. Bir komut sürerken gelen yeniler birbirinin yerine geçer; çubuğu sürüklerken ampule yüzlerce komut değil, ilk ve son değer gider. Telefon sayfasının sunucusu her ampul için aynı kurala uyar, bulut ampullerinde de sürükleme bitene kadar bekler.
+
+### Anında tepki
+
+Her tıklamada komut satırı aracını başlatmak, Python'un açılışı ve ampulle her seferinde yeni bir şifreli oturum demek; ikisi birlikte neredeyse bir saniye tutar. `tuya-light daemon` (`./install.sh`'ın kurduğu bir systemd kullanıcı servisi) ise hep açık durur: her yerel ampulün bağlantısını açık tutar, ampul bağlantıyı düşürmesin diye arada bir yoklar ve bileşenin komutlarını kendi içinde çalıştırır. Böylece bir tıklama ampule tek gidiş dönüş olur, genelde saniyenin onda birinden kısa sürer. Yalnızca 127.0.0.1'i dinler ve isteği, `$XDG_RUNTIME_DIR/tuya-light/daemon.json` dosyasına yazdığı rastgele belirteçle gelirse kabul eder (dosyayı yalnız siz okuyabilirsiniz). Yardımcı çalışmıyorsa bileşen eskisi gibi komut satırı aracını çalıştırır. Elle kurmak için `tuya-light daemon --install-service`, kaldırmak için `--remove-service`.
 
 ```text
 backend/     Python paketi: çekirdek (yerel ve bulut), CLI, MCP sunucusu, telefon sayfası, testler

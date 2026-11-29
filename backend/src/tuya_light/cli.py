@@ -118,6 +118,16 @@ def build_parser() -> argparse.ArgumentParser:
                       help="stop the service and remove it")
     sv.add_argument("--url", help="with --pair: the address the phone uses, "
                                   "e.g. https://pc.example.ts.net")
+    dm = sub.add_parser("daemon", help="keep the bulbs' connections open so the widget answers "
+                                       "at once (runs in the background)",
+                        description="Run the widget helper. Without an option, runs it.")
+    dm.add_argument("--port", type=int, default=0,
+                    help="port on 127.0.0.1 (default: one the system picks)")
+    donce = dm.add_mutually_exclusive_group()
+    donce.add_argument("--install-service", action="store_true",
+                       help="run it at login as a systemd user service")
+    donce.add_argument("--remove-service", action="store_true",
+                       help="stop the service and remove it")
     sub.add_parser("devices", help="list configured devices")
     ls = sub.add_parser("scenes", help="list scenes")
     ls.add_argument("--all", action="store_true", help="include hidden ones")
@@ -304,6 +314,11 @@ def run(args: argparse.Namespace) -> int:
         from .web import main as web_main
 
         return web_main(args)
+
+    if args.cmd == "daemon":
+        from .daemon import main as daemon_main
+
+        return daemon_main(args)
 
     if args.cmd in ("link", "unlink", "sync", "favourites", "favorites", "favourites-set",
                     "favorites-set", "rename"):

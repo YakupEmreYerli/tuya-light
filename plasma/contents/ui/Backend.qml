@@ -7,6 +7,11 @@
 // Light commands go one at a time: while one runs, newer ones replace each
 // other, so dragging a slider sends the first and the last value, not every
 // step. Scene edits and lists run alongside, each with its own callback.
+//
+// When `tuya-light daemon` runs, commands go to it over 127.0.0.1 instead: it
+// keeps the bulb's connection open, so a click is one round trip rather than
+// starting Python and a new encrypted session. Its address and token are in
+// $XDG_RUNTIME_DIR/tuya-light/daemon.json; without it, the command runs as before.
 
 import QtQuick
 import org.kde.plasma.plasma5support as P5Support
@@ -38,13 +43,18 @@ Item {
 
     property string _pending: ""
     property var _jobs: ({})
+    // {url, token} of a running daemon, or null; only for the default command,
+    // since a custom one may reach a bulb this computer's daemon does not.
+    property var _daemon: null
+    property real _daemonLooked: 0
+    readonly property bool _daemonUsable: command === "tuya-light"
 
     function quote(s) {
         return "'" + String(s).replace(/'/g, "'\\''") + "'"
     }
 
     function _base() {
-        let c = command + " --json"
+        let c = "--json"
         if (device.length > 0) {
             c += " -d " + quote(device)
         }
@@ -61,6 +71,20 @@ Item {
         _run(cmd, { kind: "state" })
     }
 
+    // Look for a running daemon (cheap: one small file), at most every few seconds.
+    function _findDaemon() {
+        if (!_daemonUsable || Date.now() - _daemonLooked < 5000) {
+            return
+        }
+        _daemonLooked = Date.now()
+        const src = "cat \"${XDG_RUNTIME_DIR:-/tmp/tuya-light-$(id -u)}/tuya-light/daemon.json\" #"
+                  + Date.now() + Math.random().toString(36).slice(2, 6)
+        _jobs[src] = { kind: "daemon" }
+        exec.connectSource(src)
+    }
+
+    Component.onCompleted: _findDaemon()
+
     function refresh() {
         if (!busy) {
             send("state")
@@ -68,21 +92,21 @@ Item {
     }
 
     function listDevices() {
-        _run(command + " --json devices", { kind: "devices" })
+        _run("--json devices", { kind: "devices" })
     }
 
     function listScenes() {
-        _run(command + " --json scenes --all", { kind: "scenes" })
+        _run("--json scenes --all", { kind: "scenes" })
     }
 
     function listFavourites() {
-        _run(command + " --json favourites", { kind: "favourites" })
+        _run("--json favourites", { kind: "favourites" })
     }
 
     // ifUnset: only when none were ever chosen (handing over the widget's own list).
     function setFavourites(colours, ifUnset) {
         const args = (ifUnset ? " --if-unset" : "") + colours.map(c => " " + quote(c)).join("")
-        _run(command + " --json favourites-set" + args, { kind: "favourites" })
+        _run("--json favourites-set" + args, { kind: "favourites" })
     }
 
     // Anything else (scene edits): callback(ok, parsedJson, stderr).
@@ -90,15 +114,59 @@ Item {
         _run(_base() + " " + args, { kind: "call", callback: callback })
     }
 
-    function _run(cmd, job) {
+    // `args` are the command's arguments, already quoted for the shell.
+    function _run(args, job) {
         if (job.kind === "state") {
             busy = true
         }
+        if (_daemon) {
+            _viaDaemon(args, job)
+            return
+        }
+        if (_daemonUsable) {
+            _findDaemon()
+        }
+        _exec(args, job)
+    }
+
+    function _exec(args, job) {
         // A unique shell comment makes every call a new source, so an
         // identical command issued twice still runs twice.
-        const src = cmd + " #" + Date.now() + Math.random().toString(36).slice(2, 6)
+        const src = command + " " + args + " #" + Date.now() + Math.random().toString(36).slice(2, 6)
         _jobs[src] = job
         exec.connectSource(src)
+    }
+
+    function _viaDaemon(args, job) {
+        const daemon = _daemon
+        const xhr = new XMLHttpRequest()
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE) {
+                return
+            }
+            let answer = null
+            try {
+                answer = xhr.status === 200 ? JSON.parse(xhr.responseText) : null
+            } catch (e) {
+                answer = null
+            }
+            if (!answer) {
+                // Stopped or restarted (new address): run this one as a
+                // command and look for the daemon again.
+                if (backend._daemon === daemon) {
+                    backend._daemon = null
+                    backend._daemonLooked = 0
+                }
+                backend._exec(args, job)
+                return
+            }
+            backend._finish(job, { "exit code": answer.code, "stdout": answer.stdout,
+                                   "stderr": answer.stderr })
+        }
+        xhr.open("POST", daemon.url + "/run")
+        xhr.setRequestHeader("Authorization", "Bearer " + daemon.token)
+        xhr.setRequestHeader("Content-Type", "application/json")
+        xhr.send(JSON.stringify({ args: args }))
     }
 
     function _parse(out) {
@@ -109,11 +177,7 @@ Item {
         }
     }
 
-    function _finish(source, data) {
-        const job = _jobs[source] || { kind: "call" }
-        delete _jobs[source]
-        exec.disconnectSource(source)
-
+    function _finish(job, data) {
         const code = data["exit code"]
         const out = String(data["stdout"] || "").trim()
         const err = String(data["stderr"] || "").trim()
@@ -122,6 +186,11 @@ Item {
             missingBackend = true
         }
 
+        if (job.kind === "daemon") {
+            const info = code === 0 ? _parse(out) : null
+            _daemon = info && info.url && info.token ? { url: info.url, token: info.token } : null
+            return
+        }
         if (job.kind === "devices") {
             devices = Array.isArray(parsed) ? parsed : []
             return
@@ -175,6 +244,11 @@ Item {
         id: exec
         engine: "executable"
         connectedSources: []
-        onNewData: (source, data) => backend._finish(source, data)
+        onNewData: (source, data) => {
+            const job = backend._jobs[source] || { kind: "call" }
+            delete backend._jobs[source]
+            exec.disconnectSource(source)
+            backend._finish(job, data)
+        }
     }
 }

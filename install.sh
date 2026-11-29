@@ -2,19 +2,23 @@
 # Installs everything for the current user, no root needed:
 #   - the tuya-light command (CLI + MCP server) with pipx
 #   - the Plasma widget with kpackagetool6
+#   - the widget helper (tuya-light daemon), a user service that keeps the
+#     bulbs' connections open so the widget answers at once
 #   - with --web: the phone page, as a user service that starts at login
-# Usage: ./install.sh [--no-widget] [--no-mcp] [--web]
+# Usage: ./install.sh [--no-widget] [--no-daemon] [--no-mcp] [--web]
 set -eu
 root=$(cd "$(dirname "$0")" && pwd)
 widget=1
+daemon=1
 mcp=1
 web=0
 for arg in "$@"; do
     case "$arg" in
         --no-widget) widget=0 ;;
+        --no-daemon) daemon=0 ;;
         --no-mcp) mcp=0 ;;
         --web) web=1 ;;
-        -h|--help) sed -n '2,6p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,8p' "$0"; exit 0 ;;
         *) echo "unknown option: $arg" >&2; exit 2 ;;
     esac
 done
@@ -70,6 +74,16 @@ elif [ -e "$unit" ]; then
     fi
 fi
 
+daemon_status="skipped"
+if [ "$widget" = 1 ] && [ "$daemon" = 1 ]; then
+    echo "==> Starting the widget helper"
+    if "$bin" daemon --install-service >/dev/null; then
+        daemon_status="running at login (tuya-light daemon)"
+    else
+        daemon_status="NOT running: see the message above; the widget still works, just slower"
+    fi
+fi
+
 widget_status="skipped (--no-widget)"
 if [ "$widget" = 1 ]; then
     if ! command -v kpackagetool6 >/dev/null 2>&1; then
@@ -92,6 +106,7 @@ cat <<EOF
 
 tuya-light command: $command_status
 Plasma widget:      $widget_status
+Widget helper:      $daemon_status
 Phone page:         $web_status
 
 Next:
