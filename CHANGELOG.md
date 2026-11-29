@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 — 2026-11-29
 
 - The widget helper notices when a bulb has quietly closed an idle connection: the command that finds out is run once more on a fresh connection instead of reporting the light offline.
 
